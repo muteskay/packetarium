@@ -6,7 +6,7 @@ edition = "2021"
 # Library crate: holds all capture / packet-building / scenario logic.
 
 [dependencies]
-pcap = "2"
+pcap = "^2"
 pnet_packet = "0.35"
 crossbeam-channel = "0.5"
 serde = { version = "1", features = ["derive"] }

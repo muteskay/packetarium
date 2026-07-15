@@ -83,7 +83,6 @@ pub fn parse_ethernet_frame(data: &[u8], id: u64) -> Option<CapturedPacket> {
 
     // Only IPv4 is decoded further in Stage 1; everything else stays Unknown.
     if eth.get_ethertype() != EtherTypes::Ipv4 {
-        dbg!(eth.get_ethertype().to_string());
         tracing::debug!(
             id,
             ethertype = ?eth.get_ethertype(),
