@@ -7,15 +7,12 @@
 //! Run (needs privileges to capture):
 //!
 //! ```sh
-//! sudo -E cargo run -p net-core --example capture_cli            # auto-pick iface
-//! sudo -E cargo run -p net-core --example capture_cli -- eth0    # explicit iface
+//! cargo build -p net-core --example capture_cli
+//! sudo -E ./target/debug/examples/capture_cli                     # auto-pick iface
+//! sudo -E ./target/debug/examples/capture_cli eth0              # explicit iface
 //! ```
 //!
 //! Set `RUST_LOG=net_core=debug` to see per-frame parser debug logs.
-
-
-//cargo build -p net-core --example capture_cli
-//sudo -E ./target/debug/examples/capture_cli eth0
 
 use std::thread;
 use std::time::{Duration, Instant};
@@ -133,7 +130,7 @@ fn print_packet(p: &CapturedPacket) {
         PacketProtocol::Tcp => "TCP".to_string(),
         PacketProtocol::Udp => "UDP".to_string(),
         PacketProtocol::Other(n) => format!("IPproto({n})"),
-        PacketProtocol::Unknown => "non-IPv4".to_string(),
+        PacketProtocol::Unknown => "non-IP".to_string(),
     };
     let src = fmt_endpoint(p.src_ip, p.src_port);
     let dst = fmt_endpoint(p.dst_ip, p.dst_port);
@@ -141,9 +138,14 @@ fn print_packet(p: &CapturedPacket) {
         .tcp_flags
         .map(|f| format!(" flags=0x{f:02x}"))
         .unwrap_or_default();
+    // TUN/RAW packets have no MACs at all; only mention them when present.
+    let macs = match (&p.src_mac, &p.dst_mac) {
+        (Some(src), Some(dst)) => format!(" [{src} -> {dst}]"),
+        _ => String::new(),
+    };
 
     println!(
-        "#{:<4} {} {:<8} {:>21} -> {:<21} len={}{}",
+        "#{:<4} {} {:<8} {:>47} -> {:<47} len={}{}{}",
         p.id,
         p.timestamp.format("%H:%M:%S%.3f"),
         proto,
@@ -151,11 +153,14 @@ fn print_packet(p: &CapturedPacket) {
         dst,
         p.length,
         flags,
+        macs,
     );
 }
 
-fn fmt_endpoint(ip: Option<std::net::Ipv4Addr>, port: Option<u16>) -> String {
+fn fmt_endpoint(ip: Option<std::net::IpAddr>, port: Option<u16>) -> String {
     match (ip, port) {
+        // Bracket IPv6 so the port stays readable: [2001:db8::1]:443.
+        (Some(ip @ std::net::IpAddr::V6(_)), Some(port)) => format!("[{ip}]:{port}"),
         (Some(ip), Some(port)) => format!("{ip}:{port}"),
         (Some(ip), None) => ip.to_string(),
         _ => "-".to_string(),

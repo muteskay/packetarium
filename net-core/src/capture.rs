@@ -1,7 +1,7 @@
 use crossbeam_channel::Sender;
 use pcap::{Active, Capture, Device};
 
-use crate::packet::{parse_ethernet_frame, CapturedPacket};
+use crate::packet::{parse_captured_packet, CapturedPacket};
 
 /// Snapshot length: capture whole frames (max standard we care about) so
 /// `raw_bytes` is never truncated.
@@ -83,7 +83,9 @@ pub fn open_capture(interface: &str) -> Result<Capture<Active>, CaptureError> {
         .snaplen(SNAPLEN)
         .timeout(READ_TIMEOUT_MS);
 
-    inactive.open().map_err(|e| classify_open_error(interface, e))
+    inactive
+        .open()
+        .map_err(|e| classify_open_error(interface, e))
 }
 
 /// Map a raw pcap open() error onto our richer [`CaptureError`], detecting the
@@ -112,36 +114,36 @@ fn classify_open_error(interface: &str, err: pcap::Error) -> CaptureError {
 
 /// Run the blocking capture loop on `interface`, sending every successfully
 /// parsed frame through `tx`.
-///
-/// Intended to be run on its own thread by the caller:
-/// ```no_run
-/// # use crossbeam_channel::unbounded;
-/// # use net_core::capture::run_capture;
-/// let (tx, rx) = unbounded();
-/// let handle = std::thread::spawn(move || run_capture("eth0", tx));
-/// # drop((rx, handle));
-/// ```
-///
-/// Behaviour:
-/// * pcap read-timeout errors ([`pcap::Error::TimeoutExpired`]) are ignored and
-///   the loop continues — they are the expected result of the read timeout on a
-///   quiet interface, not a failure.
-/// * If the receiver is dropped (`tx.send` fails), the loop exits with `Ok(())`:
-///   the consumer has gone away, which is a normal shutdown, not an error.
-/// * [`pcap::Error::NoMorePackets`] also ends the loop with `Ok(())`.
-/// * Any other pcap error (interface removed, etc.) is returned as `Err`.
 pub fn run_capture(interface: &str, tx: Sender<CapturedPacket>) -> Result<(), CaptureError> {
     let mut cap = open_capture(interface)?;
+
+    // Read once: the link type is fixed for the lifetime of the capture.
+    let linktype = cap.get_datalink();
+
+    tracing::info!(
+        interface,
+        linktype = linktype.0,
+        name = linktype
+            .get_name()
+            .unwrap_or_else(|_| "unknown".to_string()),
+        description = linktype
+            .get_description()
+            .unwrap_or_else(|_| "unknown".to_string()),
+        "capture started"
+    );
+
     let mut next_id: u64 = 0;
 
     loop {
         match cap.next_packet() {
             Ok(frame) => {
-                if let Some(packet) = parse_ethernet_frame(frame.data, next_id) {
+                if let Some(packet) = parse_captured_packet(frame.data, linktype, next_id) {
                     next_id += 1;
                     if tx.send(packet).is_err() {
                         // Receiver dropped: normal shutdown.
-                        tracing::debug!("capture channel closed by receiver; stopping capture loop");
+                        tracing::debug!(
+                            "capture channel closed by receiver; stopping capture loop"
+                        );
                         return Ok(());
                     }
                 }

@@ -8,4 +8,4 @@ pub mod capture;
 pub mod packet;
 
 pub use capture::{list_interfaces, run_capture, CaptureError, NetworkInterface};
-pub use packet::{parse_ethernet_frame, CapturedPacket, PacketProtocol};
+pub use packet::{parse_captured_packet, parse_ethernet_frame, CapturedPacket, PacketProtocol};
