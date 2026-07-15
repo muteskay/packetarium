@@ -1,0 +1,10 @@
+[package]
+name = "net-gui"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+net-core = { path = "../net-core" }
+eframe = "0.35"
+egui = "0.35"
+egui_extras = "0.35"

@@ -1,0 +1,16 @@
+[package]
+name = "net-core"
+version = "0.1.0"
+edition = "2021"
+
+# Library crate: holds all capture / packet-building / scenario logic.
+# No implementation yet — Stage 0 scaffolding only.
+
+[dependencies]
+pcap = "2"
+pnet_packet = "0.35"
+crossbeam-channel = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+thiserror = "2"
